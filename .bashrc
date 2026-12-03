@@ -278,4 +278,41 @@ export NVM_DIR="$HOME/.nvm"
 export OSS_HOME="/home/wang/oss-cad-suite"
 
 
+# patch rt-thread & ysyxsoc
 
+patch() {
+    local root="/home/wang/InternalDependent_ysyx-workbench"
+    local projs="${*:-rt-thread-am ysyxSoC}"
+    local proj src dst rc=0
+
+    for proj in $projs; do
+        src="$root/$proj"
+        dst="$root/patch/$proj"
+
+        if [ ! -d "$src/.git" ]; then
+            echo "[patch] 跳过 $proj: 不是 git 仓库"
+            rc=1
+            continue
+        fi
+
+        mkdir -p "$dst" || { rc=1; continue; }
+
+        # 1) 从上游 master 到本地 HEAD 生成补丁(0001-xxx.patch ...)
+        if ! ( cd "$src" && git format-patch origin/master ); then
+            echo "[patch] $proj: git format-patch 失败(检查 origin/master)"
+            rc=1
+            continue
+        fi
+
+        # 2) 用 mv 移走, 原路径的 .patch 会被删除
+        if ! mv "$src"/0*.patch "$dst"/ 2>/dev/null; then
+            echo "[patch] $proj: 没有生成任何 .patch 文件"
+            continue
+        fi
+
+        echo "[patch] $proj -> $dst"
+        ls -l "$dst"/*.patch
+    done
+
+    return $rc
+}
