@@ -479,7 +479,7 @@ export OSS_HOME="$HOME/oss-cad-suite"
 # patch rt-thread & ysyxsoc
 
 patch() {
-    local root="/home/wang/InternalDependent_ysyx-workbench"
+    local root="$YSYX_HOME"
     local projs="${*:-rt-thread-am ysyxSoC}"
     local proj src dst rc=0
 
