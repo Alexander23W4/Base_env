@@ -130,7 +130,7 @@ alias ysyx="firefox https://ysyx.oscc.cc/docs/en/#learning-resources"
 export PATH=$PATH:~/InternalDependent_ysyx-workbench/oss-cad-suite/bin
 nvboard() {
     code ~/InternalDependent_ysyx-workbench/nvboard
-    cd ~/InternalDependent_ysyx-workbench/nvboard
+    cd ~/InternalDependent_ysyx-workbench/nvboard/nvbtest_soc
 }
 
 yosth() {
