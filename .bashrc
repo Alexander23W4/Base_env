@@ -1,3 +1,12 @@
+# Personal Bash configuration of WANG HAOXIN
+#
+# Copyright (c) 2026 WANG HAOXIN
+# Maintained by WANG HAOXIN
+#
+# My custom settings reflect how I use Bash and organize my daily work.
+# This copyright notice applies to my original additions and modifications.
+
+
 # ~/.bashrc: executed by bash(1) for non-login shells.
 # see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)
 # for examples
@@ -115,12 +124,141 @@ if ! shopt -oq posix; then
     . /etc/bash_completion
   fi
 fi
-export NEMU_HOME=/home/wang/InternalDependent_ysyx-workbench/nemu
-export AM_HOME=/home/wang/InternalDependent_ysyx-workbench/abstract-machine
+
+# PERSONAL SETTING =====================================================
+_build_env_apt() {
+    local pkgs=("$@") p
+    sudo apt-get install -y "${pkgs[@]}" 2>/dev/null || {
+        echo "[build_env] batch install had failures, retrying one by one..."
+        for p in "${pkgs[@]}"; do
+            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
+        done
+    }
+}
+
+# build essential env tools or applications for my workflow & habit
+build_env() {
+    local mode="${1:-all}"
+
+    # ---- system-level core tools ----
+    local core=(
+        build-essential ccache
+        git git-filter-repo gh
+        curl wget unzip xxd
+        vim tmux htop tldr man-db
+        xclip scrot
+        python3 python3-pip python3-venv pipx perl
+        valgrind z3 traceroute socat
+        clang llvm mold zsh
+        cmake ninja-build ripgrep fd-find fzf jq tree zip
+        gdb gdb-multiarch
+        pkg-config flex bison autoconf libtool texinfo gperf help2man
+        numactl perl-doc
+    )
+
+    # ---- desktop / GUI packages available in Ubuntu archive ----
+    local gui=(
+        fcitx5 fcitx5-chinese-addons fcitx5-pinyin
+        okular zathura evince openjdk-17-jdk hugo
+    )
+
+    echo "[build_env] apt update"
+    sudo apt-get update -y || return 1
+
+    echo "[build_env] installing ${#core[@]} core packages"
+    _build_env_apt "${core[@]}" || { echo "[build_env] core install failed"; return 1; }
+
+    if [ "$mode" = core ]; then
+        echo "[build_env] core done (GUI skipped)"
+        return 0
+    fi
+
+    echo "[build_env] installing ${#gui[@]} GUI packages"
+    _build_env_apt "${gui[@]}"
+
+    # ---- VS Code: needs Microsoft apt repository ----
+    if ! command -v code >/dev/null 2>&1; then
+        echo "[build_env] adding VS Code apt repository"
+        sudo install -d -m 0755 /etc/apt/keyrings
+        wget -qO- https://packages.microsoft.com/keys/microsoft.asc \
+            | gpg --dearmor \
+            | sudo tee /etc/apt/keyrings/packages.microsoft.gpg >/dev/null
+        echo "deb [arch=amd64,arm64,armhf signed-by=/etc/apt/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main" \
+            | sudo tee /etc/apt/sources.list.d/vscode.list >/dev/null
+        sudo apt-get update -y
+        _build_env_apt code
+    else
+        echo "[build_env] VS Code already installed, skipping"
+    fi
+
+    # ---- Google Chrome: needs Google apt repository ----
+    if ! command -v google-chrome-stable >/dev/null 2>&1; then
+        echo "[build_env] adding Google Chrome apt repository"
+        wget -qO- https://dl.google.com/linux/linux_signing_key.pub \
+            | gpg --dearmor \
+            | sudo tee /usr/share/keyrings/google-chrome.gpg >/dev/null
+        echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome-stable/deb stable main" \
+            | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
+        sudo apt-get update -y
+        _build_env_apt google-chrome-stable
+    else
+        echo "[build_env] Google Chrome already installed, skipping"
+    fi
+
+    echo "[build_env] done. run 'source ~/.bashrc' or open a new terminal"
+}
+
+# build essential tools or applications for my IC workflow
+build_ic() {
+    # dependencies required by the ysyx sub-projects
+    # (ysyxSoC / rt-thread-am / NEMU / nvboard / AM apps / yosys-sta1)
+    local pkgs=(
+        # nvboard / AM native
+        libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
+        # ysyxSoC / NEMU spike-diff
+        device-tree-compiler
+        # rt-thread-am (make init runs scons)
+        scons
+        # rt-thread-am / uart16550
+        libncurses5-dev libncursesw5-dev
+        # yosys-sta1 / iEDA
+        libunwind-dev liblzma-dev
+        # yosys SystemC support
+        libsystemc libsystemc-dev
+        # yosys / verilator build deps
+        libfl2 libfl-dev libgoogle-perftools-dev
+        # NEMU sdb
+        libreadline-dev
+        # am-kernels/kernels/bad-apple
+        ffmpeg
+        # ysyx dot graphs
+        xdot
+        # RISC-V toolchain
+        binutils-riscv64-linux-gnu gcc-riscv64-linux-gnu g++-riscv64-linux-gnu
+        gcc-riscv64-unknown-elf
+        # optional: ARM cross compiler
+        gcc-aarch64-linux-gnu
+        # EDA (apt versions are old; oss-cad-suite is preferred)
+        iverilog gtkwave yosys
+    )
+
+    echo "[build_ic] apt update"
+    sudo apt-get update -y || return 1
+
+    echo "[build_ic] installing ${#pkgs[@]} project packages"
+    _build_env_apt "${pkgs[@]}"
+
+    echo "[build_ic] done"
+}
+
+
+
 export PATH=/usr/lib/ccache:$PATH
 
+export NEMU_HOME=$HOME/InternalDependent_ysyx-workbench/nemu
+export AM_HOME=/home/wang/InternalDependent_ysyx-workbench/abstract-machine
 export NPC_HOME=/home/wang/InternalDependent_ysyx-workbench/npc
-alias note="vim ~/LinuxDev/note.txt"
+
 alias gitflow="sh $HOME/bin/gitflow"
 export LC_TIME=C
 
