@@ -277,6 +277,11 @@ build_ic() {
     echo "[build_ic] done. run 'source ~/.bashrc' or open a new terminal"
 }
 
+# alert myself there's other additional install operation (optional) which should be done manually
+build_alert(){
+
+}
+
 
 
 export PATH=/usr/lib/ccache:$PATH
