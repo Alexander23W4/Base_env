@@ -314,6 +314,7 @@ export AM_HOME=$HOME/InternalDependent_ysyx-workbench/abstract-machine
 export NPC_HOME=$HOME/InternalDependent_ysyx-workbench/npc
 
 gitflow() {
+    echo "github standard flow"
     git status
     git pull origin master
     git add -A
