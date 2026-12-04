@@ -292,7 +292,7 @@ fi
 
 # alert myself there's other additional install operation (optional) which should be done manually
 build_alert() {
-    echo "=== new machine checklist ==="
+    echo "=== new machine config checklist ==="
     echo "1. base_env cloned into ~"
     echo "2. run build_env"
     echo "3. download oss-cad-suite to ~ (if needed), then run build_ic"
@@ -310,16 +310,29 @@ build_alert() {
 export PATH=/usr/lib/ccache:$PATH
 
 export NEMU_HOME=$HOME/InternalDependent_ysyx-workbench/nemu
-export AM_HOME=/home/wang/InternalDependent_ysyx-workbench/abstract-machine
-export NPC_HOME=/home/wang/InternalDependent_ysyx-workbench/npc
+export AM_HOME=$HOME/InternalDependent_ysyx-workbench/abstract-machine
+export NPC_HOME=$HOME/InternalDependent_ysyx-workbench/npc
 
-alias gitflow="sh $HOME/bin/gitflow"
+gitflow() {
+    git status
+    git pull origin master
+    git add -A
+    if [ $# -eq 1 ]; then
+        git commit -m "$(date) $1"
+    else
+        git commit -m "$(date)"
+    fi
+
+    git push origin master
+}
+
 export LC_TIME=C
 
 alias tldr="bash $HOME/bin/tldr"
 export NVBOARD_HOME=/home/wang/InternalDependent_ysyx-workbench/nvboard
 alias ysyx="firefox https://ysyx.oscc.cc/docs/en/#learning-resources"
 export PATH=$PATH:~/InternalDependent_ysyx-workbench/oss-cad-suite/bin
+
 nvboard() {
     code ~/InternalDependent_ysyx-workbench/nvboard
     cd ~/InternalDependent_ysyx-workbench/nvboard/nvbtest_soc
