@@ -148,77 +148,37 @@ build_env() {
 
     # ---- desktop / GUI packages available in Ubuntu archive ----
     local gui=(
-        fcitx5 fcitx5-chinese-addons fcitx5-pinyin
+        fcitx5 fcitx5-chinese-addons
         okular zathura evince openjdk-17-jdk hugo
     )
-
-    local p
 
     echo "[build_env] apt update"
     sudo apt-get update -y || return 1
 
     echo "[build_env] installing ${#core[@]} core packages"
-    sudo apt-get install -y "${core[@]}" || {
-        echo "[build_env] batch install had failures, retrying one by one..."
-        for p in "${core[@]}"; do
-            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
-        done
-    }
+    sudo apt-get install -y "${core[@]}"
 
-    if [ "$mode" = core ]; then
-        echo "[build_env] core done (GUI skipped)"
-        return 0
+    local check=("${core[@]}")
+    if [ "$mode" != core ]; then
+        echo "[build_env] installing ${#gui[@]} GUI packages"
+        sudo apt-get install -y "${gui[@]}"
+        check+=("${gui[@]}")
     fi
 
-    echo "[build_env] installing ${#gui[@]} GUI packages"
-    sudo apt-get install -y "${gui[@]}" || {
-        echo "[build_env] batch install had failures, retrying one by one..."
-        for p in "${gui[@]}"; do
-            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
-        done
-    }
+    # ---- report packages that failed to install ----
+    local p failed=()
+    for p in "${check[@]}"; do
+        if ! dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
+            failed+=("$p")
+        fi
+    done
 
-    # ---- VS Code: needs Microsoft apt repository ----
-    if ! command -v code >/dev/null 2>&1; then
-        echo "[build_env] adding VS Code apt repository"
-        sudo install -d -m 0755 /etc/apt/keyrings
-        wget -qO- https://packages.microsoft.com/keys/microsoft.asc \
-            | gpg --dearmor \
-            | sudo tee /etc/apt/keyrings/packages.microsoft.gpg >/dev/null
-        echo "deb [arch=amd64,arm64,armhf signed-by=/etc/apt/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main" \
-            | sudo tee /etc/apt/sources.list.d/vscode.list >/dev/null
-        sudo apt-get update -y
-        sudo apt-get install -y code || echo "  [skip] code"
+    if [ "${#failed[@]}" -eq 0 ]; then
+        echo "[build_env] all packages installed"
     else
-        echo "[build_env] VS Code already installed, skipping"
-    fi
-
-    # ---- Google Chrome: needs Google apt repository ----
-    if ! command -v google-chrome-stable >/dev/null 2>&1; then
-        echo "[build_env] adding Google Chrome apt repository"
-        wget -qO- https://dl.google.com/linux/linux_signing_key.pub \
-            | gpg --dearmor \
-            | sudo tee /usr/share/keyrings/google-chrome.gpg >/dev/null
-        echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome-stable/deb stable main" \
-            | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
-        sudo apt-get update -y
-        sudo apt-get install -y google-chrome-stable || echo "  [skip] google-chrome-stable"
-    else
-        echo "[build_env] Google Chrome already installed, skipping"
-    fi
-
-    # ---- nvm + node (user-level, required by the "dh" alias) ----
-    if [ ! -d "$HOME/.nvm" ]; then
-        echo "[build_env] installing nvm"
-        curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
-    else
-        echo "[build_env] nvm already installed, skipping"
-    fi
-
-    # ---- fcitx5 as default input method ----
-    if command -v im-config >/dev/null 2>&1 && command -v fcitx5 >/dev/null 2>&1; then
-        echo "[build_env] setting fcitx5 as default input method"
-        im-config -n fcitx5 >/dev/null 2>&1 || true
+        echo "[build_env] failed packages (${#failed[@]}):"
+        printf '  %s
+' "${failed[@]}"
     fi
 
     echo "[build_env] done. run 'source ~/.bashrc' or open a new terminal"
