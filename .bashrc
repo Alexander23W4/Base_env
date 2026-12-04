@@ -306,12 +306,17 @@ build_alert() {
 }
 
 
+export LC_TIME=C
 
 export PATH=/usr/lib/ccache:$PATH
+export PATH=$PATH:$HOME/oss-cad-suite/bin
 
-export NEMU_HOME=$HOME/InternalDependent_ysyx-workbench/nemu
-export AM_HOME=$HOME/InternalDependent_ysyx-workbench/abstract-machine
-export NPC_HOME=$HOME/InternalDependent_ysyx-workbench/npc
+export YSYX_HOME="$HOME/ysyx-workbench"
+export NEMU_HOME="$YSYX_HOME/nemu"
+export AM_HOME="$YSYX_HOME/abstract-machine"
+export NPC_HOME="$YSYX_HOME/npc"
+export NVBOARD_HOME="$YSYX_HOME/nvboard"
+
 
 gitflow() {
     echo "github standard flow"
@@ -327,20 +332,10 @@ gitflow() {
     git push origin master
 }
 
-export LC_TIME=C
-
-alias tldr="bash $HOME/bin/tldr"
-export NVBOARD_HOME=/home/wang/InternalDependent_ysyx-workbench/nvboard
-alias ysyx="firefox https://ysyx.oscc.cc/docs/en/#learning-resources"
-export PATH=$PATH:~/InternalDependent_ysyx-workbench/oss-cad-suite/bin
 
 nvboard() {
-    code ~/InternalDependent_ysyx-workbench/nvboard
-    cd ~/InternalDependent_ysyx-workbench/nvboard/nvbtest_soc
-}
-
-yosth() {
-    bash /home/wang/InternalDependent_ysyx-workbench/sCPU/yosys_syn.sh "$@"    
+    code "$YSYX_HOME/nvboard"
+    cd "$YSYX_HOME/nvboard/nvbtest_soc"
 }
 
 dns() {
@@ -348,38 +343,35 @@ dns() {
     sudo dhclient ens33
 }
 
-# 涉及架构和 ABI 的核心编译工具（保留 32）
+
 alias rv32gcc="riscv64-linux-gnu-gcc -march=rv32i -mabi=ilp32"
 alias rv32g++="riscv64-linux-gnu-g++ -march=rv32i -mabi=ilp32"
 alias rv32as="riscv64-linux-gnu-as -march=rv32i -mabi=ilp32"
 alias rvld="riscv64-linux-gnu-ld"
 
-# 反汇编与显示（不涉及架构参数，使用简洁命名）
+
 alias rvobjdump="riscv64-linux-gnu-objdump -d -M no-aliases"
 alias rvreadelf="riscv64-linux-gnu-readelf"
 alias rvnm="riscv64-linux-gnu-nm"
 alias rvsize="riscv64-linux-gnu-size"
 alias rvstrings="riscv64-linux-gnu-strings"
 
-# 格式转换与管理（不涉及架构参数，使用简洁命名）
+
 alias rvobjcopy="riscv64-linux-gnu-objcopy"
 alias rvar="riscv64-linux-gnu-ar"
 alias rvranlib="riscv64-linux-gnu-ranlib"
 alias rvstrip="riscv64-linux-gnu-strip"
 
-# 辅助与调试工具（不涉及架构参数，使用简洁命名）
+
 alias rvaddr2line="riscv64-linux-gnu-addr2line"
 alias rvc++filt="riscv64-linux-gnu-c++filt"
 alias rvelfedit="riscv64-linux-gnu-elfedit"
 
-
 alias py="python3"
 export LD_LIBRARY_PATH=/usr/lib64:$LD_LIBRARY_PATH
 
-# ============================================================
-# Windows proxy configuration
-# ============================================================
 
+# when use VM ubuntu with NAT connection with win, use VPN
 PROXY_HOST="192.168.47.1"
 PROXY_PORT="7897"
 
@@ -481,7 +473,7 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
 
-export OSS_HOME="/home/wang/oss-cad-suite"
+export OSS_HOME="$HOME/oss-cad-suite"
 
 
 # patch rt-thread & ysyxsoc
