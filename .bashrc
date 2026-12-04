@@ -488,23 +488,23 @@ patch() {
         dst="$root/patch/$proj"
 
         if [ ! -d "$src/.git" ]; then
-            echo "[patch] 跳过 $proj: 不是 git 仓库"
+            echo "[patch] skipping $proj: not a git repository"
             rc=1
             continue
         fi
 
         mkdir -p "$dst" || { rc=1; continue; }
 
-        # 1) 从上游 master 到本地 HEAD 生成补丁(0001-xxx.patch ...)
+        # 1) generate patches from upstream master to local HEAD (0001-xxx.patch ...)
         if ! ( cd "$src" && git format-patch origin/master ); then
-            echo "[patch] $proj: git format-patch 失败(检查 origin/master)"
+            echo "[patch] $proj: git format-patch failed (check origin/master)"
             rc=1
             continue
         fi
 
-        # 2) 用 mv 移走, 原路径的 .patch 会被删除
+        # 2) move them with mv, so the originals get removed
         if ! mv "$src"/0*.patch "$dst"/ 2>/dev/null; then
-            echo "[patch] $proj: 没有生成任何 .patch 文件"
+            echo "[patch] $proj: no .patch files generated"
             continue
         fi
 
