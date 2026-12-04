@@ -126,16 +126,6 @@ if ! shopt -oq posix; then
 fi
 
 # PERSONAL SETTING =====================================================
-_build_env_apt() {
-    local pkgs=("$@") p
-    sudo apt-get install -y "${pkgs[@]}" 2>/dev/null || {
-        echo "[build_env] batch install had failures, retrying one by one..."
-        for p in "${pkgs[@]}"; do
-            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
-        done
-    }
-}
-
 # build essential env tools or applications for my workflow & habit
 build_env() {
     local mode="${1:-all}"
@@ -162,11 +152,18 @@ build_env() {
         okular zathura evince openjdk-17-jdk hugo
     )
 
+    local p
+
     echo "[build_env] apt update"
     sudo apt-get update -y || return 1
 
     echo "[build_env] installing ${#core[@]} core packages"
-    _build_env_apt "${core[@]}" || { echo "[build_env] core install failed"; return 1; }
+    sudo apt-get install -y "${core[@]}" || {
+        echo "[build_env] batch install had failures, retrying one by one..."
+        for p in "${core[@]}"; do
+            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
+        done
+    }
 
     if [ "$mode" = core ]; then
         echo "[build_env] core done (GUI skipped)"
@@ -174,7 +171,12 @@ build_env() {
     fi
 
     echo "[build_env] installing ${#gui[@]} GUI packages"
-    _build_env_apt "${gui[@]}"
+    sudo apt-get install -y "${gui[@]}" || {
+        echo "[build_env] batch install had failures, retrying one by one..."
+        for p in "${gui[@]}"; do
+            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
+        done
+    }
 
     # ---- VS Code: needs Microsoft apt repository ----
     if ! command -v code >/dev/null 2>&1; then
@@ -186,7 +188,7 @@ build_env() {
         echo "deb [arch=amd64,arm64,armhf signed-by=/etc/apt/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main" \
             | sudo tee /etc/apt/sources.list.d/vscode.list >/dev/null
         sudo apt-get update -y
-        _build_env_apt code
+        sudo apt-get install -y code || echo "  [skip] code"
     else
         echo "[build_env] VS Code already installed, skipping"
     fi
@@ -200,9 +202,23 @@ build_env() {
         echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome-stable/deb stable main" \
             | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
         sudo apt-get update -y
-        _build_env_apt google-chrome-stable
+        sudo apt-get install -y google-chrome-stable || echo "  [skip] google-chrome-stable"
     else
         echo "[build_env] Google Chrome already installed, skipping"
+    fi
+
+    # ---- nvm + node (user-level, required by the "dh" alias) ----
+    if [ ! -d "$HOME/.nvm" ]; then
+        echo "[build_env] installing nvm"
+        curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+    else
+        echo "[build_env] nvm already installed, skipping"
+    fi
+
+    # ---- fcitx5 as default input method ----
+    if command -v im-config >/dev/null 2>&1 && command -v fcitx5 >/dev/null 2>&1; then
+        echo "[build_env] setting fcitx5 as default input method"
+        im-config -n fcitx5 >/dev/null 2>&1 || true
     fi
 
     echo "[build_env] done. run 'source ~/.bashrc' or open a new terminal"
@@ -212,6 +228,42 @@ build_env() {
 build_ic() {
     # dependencies required by the ysyx sub-projects
     # (ysyxSoC / rt-thread-am / NEMU / nvboard / AM apps / yosys-sta1)
+
+    local oss_dir="$HOME/oss-cad-suite"
+    local oss_url oss_tmp p t missing=0
+
+    # ---- step 1: oss-cad-suite first (provides yosys/yosys-abc/verilator/
+    #      iverilog/vvp/gtkwave/sby; the apt versions are too old) ----
+    if [ -x "$oss_dir/bin/yosys" ]; then
+        echo "[build_ic] oss-cad-suite already present, skipping"
+    else
+        echo "[build_ic] resolving oss-cad-suite release"
+        oss_url=$(curl -fsSL https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/latest \
+                  | jq -r '.assets[] | select(.name | test("linux-x64")) | .browser_download_url' \
+                  | head -n1)
+        if [ -z "$oss_url" ] || [ "$oss_url" = "null" ]; then
+            echo "[build_ic] cannot resolve oss-cad-suite download url"
+            return 1
+        fi
+
+        oss_tmp=$(mktemp -d) || return 1
+        echo "[build_ic] downloading $oss_url"
+        if ! curl -fL --retry 3 -o "$oss_tmp/oss-cad-suite.tgz" "$oss_url"; then
+            rm -rf "$oss_tmp"
+            echo "[build_ic] oss-cad-suite download failed"
+            return 1
+        fi
+
+        echo "[build_ic] extracting to $HOME"
+        if ! tar -xzf "$oss_tmp/oss-cad-suite.tgz" -C "$HOME"; then
+            rm -rf "$oss_tmp"
+            echo "[build_ic] oss-cad-suite extraction failed"
+            return 1
+        fi
+        rm -rf "$oss_tmp"
+        echo "[build_ic] oss-cad-suite ready at $oss_dir"
+    fi
+
     local pkgs=(
         # nvboard / AM native
         libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
@@ -238,17 +290,31 @@ build_ic() {
         gcc-riscv64-unknown-elf
         # optional: ARM cross compiler
         gcc-aarch64-linux-gnu
-        # EDA (apt versions are old; oss-cad-suite is preferred)
-        iverilog gtkwave yosys
     )
 
     echo "[build_ic] apt update"
     sudo apt-get update -y || return 1
 
     echo "[build_ic] installing ${#pkgs[@]} project packages"
-    _build_env_apt "${pkgs[@]}"
+    sudo apt-get install -y "${pkgs[@]}" || {
+        echo "[build_ic] batch install had failures, retrying one by one..."
+        for p in "${pkgs[@]}"; do
+            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
+        done
+    }
 
-    echo "[build_ic] done"
+    # ---- step 3: verify the oss toolchain is complete ----
+    for t in yosys yosys-abc verilator iverilog vvp gtkwave sby; do
+        if [ -x "$oss_dir/bin/$t" ]; then
+            echo "[build_ic] ok: $t"
+        else
+            echo "[build_ic] MISSING: $t"
+            missing=1
+        fi
+    done
+    [ "$missing" -eq 0 ] || echo "[build_ic] WARNING: some oss tools are missing"
+
+    echo "[build_ic] done. run 'source ~/.bashrc' or open a new terminal"
 }
 
 
