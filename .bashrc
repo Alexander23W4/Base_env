@@ -177,12 +177,13 @@ build_env() {
         echo "[build_env] all packages installed"
     else
         echo "[build_env] failed packages (${#failed[@]}):"
-        printf '  %s
-' "${failed[@]}"
+        printf '  %s\n' "${failed[@]}"
     fi
 
     echo "[build_env] done. run 'source ~/.bashrc' or open a new terminal"
 }
+
+
 
 # build essential tools or applications for my IC workflow
 build_ic() {
@@ -190,40 +191,50 @@ build_ic() {
     # (ysyxSoC / rt-thread-am / NEMU / nvboard / AM apps / yosys-sta1)
 
     local oss_dir="$HOME/oss-cad-suite"
-    local oss_url oss_tmp p t missing=0
+    local t p missing=0
 
-    # ---- step 1: oss-cad-suite first (provides yosys/yosys-abc/verilator/
-    #      iverilog/vvp/gtkwave/sby; the apt versions are too old) ----
-    if [ -x "$oss_dir/bin/yosys" ]; then
-        echo "[build_ic] oss-cad-suite already present, skipping"
+    # ---- step 1: oss-cad-suite must exist (download it manually) ----
+    if [ ! -x "$oss_dir/bin/yosys" ]; then
+        echo "[build_ic] oss-cad-suite not found, download it to \$HOME first, then rerun build_ic"
+        return 1
+    fi
+    echo "[build_ic] oss-cad-suite found at $oss_dir"
+
+    # ---- step 2: activate oss-cad-suite in the current shell ----
+    if [ -f "$oss_dir/environment" ]; then
+        . "$oss_dir/environment"
+        echo "[build_ic] sourced $oss_dir/environment"
     else
-        echo "[build_ic] resolving oss-cad-suite release"
-        oss_url=$(curl -fsSL https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/latest \
-                  | jq -r '.assets[] | select(.name | test("linux-x64")) | .browser_download_url' \
-                  | head -n1)
-        if [ -z "$oss_url" ] || [ "$oss_url" = "null" ]; then
-            echo "[build_ic] cannot resolve oss-cad-suite download url"
-            return 1
-        fi
-
-        oss_tmp=$(mktemp -d) || return 1
-        echo "[build_ic] downloading $oss_url"
-        if ! curl -fL --retry 3 -o "$oss_tmp/oss-cad-suite.tgz" "$oss_url"; then
-            rm -rf "$oss_tmp"
-            echo "[build_ic] oss-cad-suite download failed"
-            return 1
-        fi
-
-        echo "[build_ic] extracting to $HOME"
-        if ! tar -xzf "$oss_tmp/oss-cad-suite.tgz" -C "$HOME"; then
-            rm -rf "$oss_tmp"
-            echo "[build_ic] oss-cad-suite extraction failed"
-            return 1
-        fi
-        rm -rf "$oss_tmp"
-        echo "[build_ic] oss-cad-suite ready at $oss_dir"
+        echo "[build_ic] WARNING: $oss_dir/environment is missing"
     fi
 
+    # ---- step 3: make it persistent in ~/.bashrc (once) ----
+    if ! grep -q "oss-cad-suite/environment" "$HOME/.bashrc" 2>/dev/null; then
+        printf '
+# oss-cad-suite
+if [ -f "$HOME/oss-cad-suite/environment" ]; then
+    . "$HOME/oss-cad-suite/environment"
+fi
+' >> "$HOME/.bashrc"
+        echo "[build_ic] added oss-cad-suite setup to ~/.bashrc"
+    else
+        echo "[build_ic] ~/.bashrc already sets up oss-cad-suite"
+    fi
+
+    # ---- step 4: packages that the oss tools depend on ----
+    local oss_pkgs=(
+        libunwind-dev liblzma-dev
+        libsystemc libsystemc-dev
+        libfl2 libfl-dev libgoogle-perftools-dev
+    )
+
+    echo "[build_ic] apt update"
+    sudo apt-get update -y || return 1
+
+    echo "[build_ic] installing ${#oss_pkgs[@]} oss-related packages"
+    sudo apt-get install -y "${oss_pkgs[@]}"
+
+    # ---- step 5: packages required by the sub-projects ----
     local pkgs=(
         # nvboard / AM native
         libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
@@ -233,12 +244,6 @@ build_ic() {
         scons
         # rt-thread-am / uart16550
         libncurses5-dev libncursesw5-dev
-        # yosys-sta1 / iEDA
-        libunwind-dev liblzma-dev
-        # yosys SystemC support
-        libsystemc libsystemc-dev
-        # yosys / verilator build deps
-        libfl2 libfl-dev libgoogle-perftools-dev
         # NEMU sdb
         libreadline-dev
         # am-kernels/kernels/bad-apple
@@ -252,18 +257,19 @@ build_ic() {
         gcc-aarch64-linux-gnu
     )
 
-    echo "[build_ic] apt update"
-    sudo apt-get update -y || return 1
-
     echo "[build_ic] installing ${#pkgs[@]} project packages"
-    sudo apt-get install -y "${pkgs[@]}" || {
-        echo "[build_ic] batch install had failures, retrying one by one..."
-        for p in "${pkgs[@]}"; do
-            sudo apt-get install -y "$p" >/dev/null 2>&1 || echo "  [skip] $p"
-        done
-    }
+    sudo apt-get install -y "${pkgs[@]}"
 
-    # ---- step 3: verify the oss toolchain is complete ----
+    # ---- step 6: report packages that failed to install ----
+    local check=("${oss_pkgs[@]}" "${pkgs[@]}" fcitx5)
+    local failed=()
+    for p in "${check[@]}"; do
+        if ! dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed"; then
+            failed+=("$p")
+        fi
+    done
+
+    # ---- step 7: verify the oss toolchain ----
     for t in yosys yosys-abc verilator iverilog vvp gtkwave sby; do
         if [ -x "$oss_dir/bin/$t" ]; then
             echo "[build_ic] ok: $t"
@@ -272,14 +278,31 @@ build_ic() {
             missing=1
         fi
     done
+
+    if [ "${#failed[@]}" -eq 0 ]; then
+        echo "[build_ic] all packages installed"
+    else
+        echo "[build_ic] failed packages (${#failed[@]}):"
+        printf '  %s\n' "${failed[@]}"
+    fi
     [ "$missing" -eq 0 ] || echo "[build_ic] WARNING: some oss tools are missing"
 
     echo "[build_ic] done. run 'source ~/.bashrc' or open a new terminal"
 }
 
 # alert myself there's other additional install operation (optional) which should be done manually
-build_alert(){
-
+build_alert() {
+    echo "=== new machine checklist ==="
+    echo "1. base_env cloned into ~"
+    echo "2. run build_env"
+    echo "3. download oss-cad-suite to ~ (if needed), then run build_ic"
+    echo "4. install VS Code + extensions manually"
+    echo "5. install google-chrome-stable manually"
+    echo "6. configure fcitx5 manually"
+    echo "7. install nvm/node/npm/npx (if using deepseek agent)"
+    echo "8. install chatgpt (if needed)"
+    echo "9. git config user.name / user.email"
+    echo "10. add ssh key to github"
 }
 
 
