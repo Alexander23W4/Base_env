@@ -1,0 +1,7 @@
+[user]
+	name = UB22.04Wang
+	email = 2842wang6843w@gmail.com
+[url "git@github.com:"]
+	insteadOf = https://github.com/
+[http]
+	postBuffer = 524288000
