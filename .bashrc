@@ -309,7 +309,7 @@ build_alert() {
 export LC_TIME=C
 
 export PATH=/usr/lib/ccache:$PATH
-export PATH=$PATH:$HOME/oss-cad-suite/bin
+export PATH="$HOME/oss-cad-suite/bin:$PATH"
 
 export YSYX_HOME="$HOME/ysyx-workbench"
 export NEMU_HOME="$YSYX_HOME/nemu"
@@ -515,5 +515,3 @@ patch() {
     return $rc
 }
 
-
-export PATH="$HOME/.local/bin:$PATH"
