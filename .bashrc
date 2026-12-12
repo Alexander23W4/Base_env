@@ -478,10 +478,13 @@ export OSS_HOME="$HOME/oss-cad-suite"
 
 # patch rt-thread & ysyxsoc
 
+
+
+
 patch() {
     local root="$YSYX_HOME"
     local projs="${*:-rt-thread-am ysyxSoC}"
-    local proj src dst rc=0
+    local proj src dst base rc=0
 
     for proj in $projs; do
         src="$root/$proj"
@@ -495,20 +498,38 @@ patch() {
 
         mkdir -p "$dst" || { rc=1; continue; }
 
-        # 1) generate patches from upstream master to local HEAD (0001-xxx.patch ...)
-        if ! ( cd "$src" && git format-patch origin/master ); then
-            echo "[patch] $proj: git format-patch failed (check origin/master)"
+        # 以当前分支的上游为基线:
+        #   ysyxSoC      -> origin/ysyx6
+        #   rt-thread-am -> origin/master
+        base=$( cd "$src" && git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null )
+        if [ -z "$base" ]; then
+            echo "[patch] $proj: no upstream branch configured"
             rc=1
             continue
         fi
 
-        # 2) move them with mv, so the originals get removed
-        if ! mv "$src"/0*.patch "$dst"/ 2>/dev/null; then
-            echo "[patch] $proj: no .patch files generated"
+        if ! ( cd "$src" && git format-patch "$base" ); then
+            echo "[patch] $proj: git format-patch failed (base $base)"
+            rc=1
             continue
         fi
 
-        echo "[patch] $proj -> $dst"
+        if ! ls "$src"/0*.patch >/dev/null 2>&1; then
+            echo "[patch] $proj: no .patch files generated (nothing ahead of $base)"
+            rc=1
+            continue
+        fi
+
+        # 先清旧补丁，避免 CI 把新旧补丁一起 git am
+        rm -f "$dst"/*.patch
+
+        if ! mv "$src"/0*.patch "$dst"/; then
+            echo "[patch] $proj: failed to move patches"
+            rc=1
+            continue
+        fi
+
+        echo "[patch] $proj (base $base) -> $dst"
         ls -l "$dst"/*.patch
     done
 
