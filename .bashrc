@@ -482,57 +482,82 @@ export OSS_HOME="$HOME/oss-cad-suite"
 
 
 patch() {
-    local root="$YSYX_HOME"
-    local projs="${*:-rt-thread-am ysyxSoC}"
-    local proj src dst base rc=0
+    local root="${YSYX_HOME:-}"
+    local proj src dst base tmp old rc=0
+    local -a generated
 
-    for proj in $projs; do
+    if [[ -z "$root" || ! -d "$root" ]]; then
+        echo "[patch] YSYX_HOME 未设置，或指向的目录不存在" >&2
+        return 1
+    fi
+
+    # 保证传给 git format-patch 的输出目录是绝对路径。
+    root="$(cd -- "$root" && pwd -P)" || return 1
+
+    if (( $# == 0 )); then
+        set -- rt-thread-am ysyxSoC
+    fi
+
+    for proj in "$@"; do
         src="$root/$proj"
         dst="$root/patch/$proj"
 
-        if [ ! -d "$src/.git" ]; then
-            echo "[patch] skipping $proj: not a git repository"
+        if [[ ! -e "$src/.git" ]] ||
+           ! git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
+            echo "[patch] $proj: 不是 Git 仓库" >&2
             rc=1
             continue
         fi
 
-        mkdir -p "$dst" || { rc=1; continue; }
-
-        # 以当前分支的上游为基线:
-        #   ysyxSoC      -> origin/ysyx6
-        #   rt-thread-am -> origin/master
-        base=$( cd "$src" && git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null )
-        if [ -z "$base" ]; then
-            echo "[patch] $proj: no upstream branch configured"
+        # 使用当前分支配置的 upstream 作为基线。
+        if ! base="$(git -C "$src" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)"; then
+            echo "[patch] $proj: 当前分支未配置 upstream" >&2
             rc=1
             continue
         fi
 
-        if ! ( cd "$src" && git format-patch "$base" ); then
-            echo "[patch] $proj: git format-patch failed (base $base)"
+        tmp="$(mktemp -d "${TMPDIR:-/tmp}/ysyx-patch.XXXXXX")" || {
+            rc=1
+            continue
+        }
+
+        if ! git -C "$src" format-patch --no-cover-letter \
+                -o "$tmp" "$base"..HEAD; then
+            echo "[patch] $proj: 生成补丁失败，基线为 $base" >&2
+            rm -r -- "$tmp"
             rc=1
             continue
         fi
 
-        if ! ls "$src"/0*.patch >/dev/null 2>&1; then
-            echo "[patch] $proj: no .patch files generated (nothing ahead of $base)"
+        generated=("$tmp"/*.patch)
+        if [[ ! -f "${generated[0]:-}" ]]; then
+            echo "[patch] $proj: 相对 $base 没有补丁可生成，保留现有补丁" >&2
+            rmdir -- "$tmp"
             rc=1
             continue
         fi
 
-        # 先清旧补丁，避免 CI 把新旧补丁一起 git am
-        rm -f "$dst"/*.patch
-
-        if ! mv "$src"/0*.patch "$dst"/; then
-            echo "[patch] $proj: failed to move patches"
+        # 先放进这一轮的补丁，全部复制成功后再删除旧编号文件。
+        if ! mkdir -p -- "$dst" || ! cp -- "${generated[@]}" "$dst/"; then
+            echo "[patch] $proj: 更新失败，新补丁保存在 $tmp" >&2
             rc=1
             continue
         fi
 
-        echo "[patch] $proj (base $base) -> $dst"
-        ls -l "$dst"/*.patch
+        for old in "$dst"/*.patch; do
+            if [[ -f "$old" && ! -f "$tmp/${old##*/}" ]]; then
+                if ! rm -- "$old"; then
+                    echo "[patch] $proj: 无法删除旧补丁 $old" >&2
+                    rc=1
+                fi
+            fi
+        done
+
+        rm -r -- "$tmp"
+        printf '[patch] %s: 基线 %s，生成 %d 份补丁 → %s\n' \
+            "$proj" "$base" "${#generated[@]}" "$dst"
     done
 
-    return $rc
+    return "$rc"
 }
 
