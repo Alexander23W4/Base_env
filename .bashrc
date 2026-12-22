@@ -466,7 +466,7 @@ proxy_status() {
 }
 
 
-alias dh="npx @deepseek-ai/dsh web"
+alias dh='npx -y @deepseek-ai/dsh@0.3.0-rc.4 web'
 
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
@@ -561,3 +561,5 @@ patch() {
     return "$rc"
 }
 
+ source /opt/ros/humble/setup.bash
+ source ~/dev_ws/install/local_setup.sh
