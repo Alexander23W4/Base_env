@@ -562,4 +562,4 @@ patch() {
 }
 
  source /opt/ros/humble/setup.bash
- source ~/dev_ws/install/local_setup.sh
+ source ~/ros2/dev_ws_start/install/local_setup.sh
