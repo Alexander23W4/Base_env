@@ -126,6 +126,72 @@ if ! shopt -oq posix; then
 fi
 
 # PERSONAL SETTING =====================================================
+
+# Ubuntu VM maintenance. Run vmclean --help for options.
+vmclean() (
+    local preview=0 autoremove=0 status=0
+    local -a admin=()
+
+    while (( $# )); do
+        case "$1" in
+            --dry-run) preview=1 ;;
+            --autoremove) autoremove=1 ;;
+            -h|--help)
+                printf '%s\n' 'Usage: vmclean [--dry-run] [--autoremove]' \
+                    '  Default       Clear APT downloads and vacuum archived journals older than 14 days.' \
+                    '  --dry-run     Show disk usage and preview enabled cleanup steps.' \
+                    '  --autoremove  Also review and remove unused APT dependencies.'
+                return 0
+                ;;
+            *)
+                printf 'vmclean: unknown option %s (see --help)\n' "$1" >&2
+                return 2
+                ;;
+        esac
+        shift
+    done
+
+    if [[ ! -r /etc/os-release ]] || ! command grep -qx 'ID=ubuntu' /etc/os-release; then
+        printf '%s\n' 'vmclean requires Ubuntu.' >&2
+        return 1
+    fi
+
+    printf '\nDisk usage before cleanup\n'
+    command df -h / "$HOME" /var || return 1
+
+    if (( preview )); then
+        printf '\n%s\n' 'Would clear downloaded APT packages in /var/cache/apt/archives.' \
+            'Would remove archived systemd journals older than 14 days, if journalctl is available.'
+        if (( autoremove )); then
+            command apt-get --simulate autoremove || return 1
+        fi
+        return 0
+    fi
+
+    if (( EUID != 0 )); then
+        command sudo -v || return 1
+        admin=(sudo)
+    fi
+
+    printf '\nClearing APT download cache\n'
+    command "${admin[@]}" apt-get clean || status=1
+
+    if command -v journalctl >/dev/null 2>&1; then
+        printf '\nRemoving archived journals older than 14 days\n'
+        command "${admin[@]}" journalctl --vacuum-time=14d || status=1
+    fi
+
+    if (( autoremove )); then
+        printf '\nReview APT dependency removals\n'
+        command "${admin[@]}" apt-get -o APT::Get::Assume-Yes=false autoremove || status=1
+    fi
+
+    printf '\nDisk usage after cleanup\n'
+    command df -h / "$HOME" /var || status=1
+    return "$status"
+)
+
+
 # build essential env tools or applications for my workflow & habit
 build_env() {
     local mode="${1:-all}"
